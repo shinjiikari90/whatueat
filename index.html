@@ -90,8 +90,9 @@
             outline-offset: 2px;
         }
         /* 호버 강조는 마우스처럼 정확한 포인터에서만 적용 (터치 기기 sticky hover 방지) */
+        /* 터치 입력이 한 번이라도 감지되면(:not(.touch-input)) 호버 색을 아예 쓰지 않음 */
         @media (hover: hover) and (pointer: fine) {
-            .option-btn.opt-idle:hover {
+            html:not(.touch-input) .option-btn.opt-idle:hover {
                 background-color: rgba(255, 232, 163, 0.4);
             }
         }
@@ -814,6 +815,14 @@
         let currentIdx = 0;
         let userAnswers = new Array(questions.length).fill(null);
         let isTransitioning = false; // 중복 클릭 및 깜빡임 방지 플래그
+
+        // 터치 입력을 감지하면 호버 강조를 끔 (터치스크린·하이브리드 기기에서 다음 문항 선택지에
+        // 이전에 탭한 위치의 호버 색이 남는 현상 방지)
+        document.addEventListener('pointerdown', (e) => {
+            if (e.pointerType === 'touch') {
+                document.documentElement.classList.add('touch-input');
+            }
+        }, { passive: true });
 
         // DOM 요소 참조
         const introScreen = document.getElementById('intro-screen');
