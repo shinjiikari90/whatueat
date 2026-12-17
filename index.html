@@ -62,12 +62,38 @@
             line-height: 1.35;
             letter-spacing: 0.01em;
         }
+        /* 터치 기기에서 탭 잔상(하이라이트/호버/포커스 테두리)이 남지 않도록 처리 */
+        *,
+        *::before,
+        *::after {
+            -webkit-tap-highlight-color: transparent;
+        }
         /* 버튼 클릭 피드백 애니메이션 */
         .option-btn {
             transition: all 0.18s cubic-bezier(0.34, 1.56, 0.64, 1);
+            touch-action: manipulation;
+            -webkit-tap-highlight-color: transparent;
+            -webkit-touch-callout: none;
         }
         .option-btn:active {
             transform: scale(0.97) translateY(2px);
+        }
+        /* 탭/터치로 포커스가 남아 테두리가 그려지는 현상 제거 */
+        .option-btn:focus,
+        .option-btn:focus-visible,
+        .option-btn:active:focus {
+            outline: none;
+        }
+        /* 키보드 탐색을 위한 포커스 표시는 키보드일 때만(터치에서는 적용 안 됨) */
+        .option-btn:focus-visible {
+            outline: 2px solid rgba(61, 44, 46, 0.35);
+            outline-offset: 2px;
+        }
+        /* 호버 강조는 마우스처럼 정확한 포인터에서만 적용 (터치 기기 sticky hover 방지) */
+        @media (hover: hover) and (pointer: fine) {
+            .option-btn.opt-idle:hover {
+                background-color: rgba(255, 232, 163, 0.4);
+            }
         }
         /* 페이드 인 애니메이션 */
         @keyframes fadeUp {
@@ -873,8 +899,8 @@
                 btn.dataset.optIdx = optIdx;
                 btn.className = `option-btn w-full text-left p-3.5 sm:p-4 rounded-2xl border-2 transition-colors duration-150 cursor-pointer flex items-center justify-between gap-3 ${
                     isSelected
-                        ? 'bg-warmYellow border-cocoa shadow-card font-bold'
-                        : 'bg-white hover:bg-warmYellow/40 border-cocoa/15 shadow-sm'
+                        ? 'opt-picked bg-warmYellow border-cocoa shadow-card font-bold'
+                        : 'opt-idle bg-white border-cocoa/15 shadow-sm'
                 }`;
 
                 btn.innerHTML = `
@@ -892,23 +918,34 @@
         }
 
         /**
+         * 탭/클릭 뒤 남아 있는 포커스를 즉시 해제 (터치 환경에서 포커스 테두리 잔존 방지)
+         */
+        function resetPointerState() {
+            const active = document.activeElement;
+            if (active && active !== document.body && typeof active.blur === 'function') {
+                active.blur();
+            }
+        }
+
+        /**
          * 선택지 클릭 시 처리 (DOM 전체 재렌더링 없이 스타일만 즉시 토글하여 깜빡임 제거)
          */
         function selectOption(optIdx) {
             if (isTransitioning) return;
             isTransitioning = true;
             userAnswers[currentIdx] = optIdx;
+            resetPointerState();
 
             // 현재 화면의 버튼 스타일만 즉시 업데이트 (깜빡임 방지)
             const buttons = document.querySelectorAll('#options-container button');
             buttons.forEach((btn, idx) => {
                 const badge = btn.querySelector('.opt-badge');
                 if (idx === optIdx) {
-                    btn.className = 'option-btn w-full text-left p-3.5 sm:p-4 rounded-2xl border-2 transition-colors duration-150 cursor-pointer flex items-center justify-between gap-3 bg-warmYellow border-cocoa shadow-card font-bold';
+                    btn.className = 'option-btn opt-picked w-full text-left p-3.5 sm:p-4 rounded-2xl border-2 transition-colors duration-150 cursor-pointer flex items-center justify-between gap-3 bg-warmYellow border-cocoa shadow-card font-bold';
                     badge.className = 'opt-badge flex-shrink-0 w-6 h-6 rounded-full border-2 border-cocoa bg-accentOrange text-white flex items-center justify-center text-xs font-sans font-bold';
                     badge.textContent = '✓';
                 } else {
-                    btn.className = 'option-btn w-full text-left p-3.5 sm:p-4 rounded-2xl border-2 transition-colors duration-150 cursor-pointer flex items-center justify-between gap-3 bg-white border-cocoa/15 shadow-sm opacity-60';
+                    btn.className = 'option-btn opt-idle w-full text-left p-3.5 sm:p-4 rounded-2xl border-2 transition-colors duration-150 cursor-pointer flex items-center justify-between gap-3 bg-white border-cocoa/15 shadow-sm opacity-60';
                     badge.className = 'opt-badge flex-shrink-0 w-6 h-6 rounded-full border-2 border-cocoa/25 bg-cream flex items-center justify-center text-xs font-sans font-bold';
                     badge.textContent = idx + 1;
                 }
@@ -931,6 +968,7 @@
          */
         function prevQuestion() {
             if (currentIdx > 0 && !isTransitioning) {
+                resetPointerState();
                 currentIdx--;
                 renderQuestion(true);
                 scrollToTop();
