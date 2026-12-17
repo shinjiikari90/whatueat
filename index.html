@@ -843,14 +843,76 @@
         }
 
         /**
+         * 결과 URL 파라미터(?r=...) 유틸리티
+         * 문항별 선택 인덱스(0~2)를 문항 순서대로 20자리 문자열로 인코딩 (예: 
+         * ?r=01201201201201201201)
+         */
+        function encodeAnswers(answers) {
+            return answers.map(a => (a === null || a === undefined ? '' : a.toString(36))).join('');
+        }
+
+        /**
+         * 결과 파라미터 디코딩 및 검증. 문항 수/선택지 범위가 맞지 않으면 null 반환
+         */
+        function decodeAnswers(code) {
+            if (typeof code !== 'string' || code.length !== questions.length) return null;
+            const decoded = [];
+            for (let i = 0; i < questions.length; i++) {
+                const ch = code[i];
+                if (!/^[0-9a-z]$/i.test(ch)) return null;
+                const idx = parseInt(ch, 36);
+                if (!Number.isInteger(idx) || idx < 0 || idx >= questions[i].options.length) return null;
+                decoded.push(idx);
+            }
+            return decoded;
+        }
+
+        function buildResultUrl(code) {
+            const url = new URL(window.location.href);
+            url.searchParams.set('r', code);
+            url.hash = '';
+            return url.toString();
+        }
+
+        /**
+         * 결과 화면 진입 시 현재 20문항 응답을 URL에 기록 (새로고침/공유용)
+         */
+        function syncResultUrl() {
+            if (!userAnswers.every(a => a !== null && a !== undefined)) return;
+            try {
+                history.replaceState(null, '', buildResultUrl(encodeAnswers(userAnswers)));
+            } catch (e) {
+                // history API를 사용할 수 없는 환경에서는 무시
+            }
+        }
+
+        /**
+         * URL에서 결과 파라미터 제거 (다시하기/잘못된 파라미터 정리)
+         */
+        function clearResultUrl() {
+            try {
+                const url = new URL(window.location.href);
+                if (url.searchParams.has('r')) {
+                    url.searchParams.delete('r');
+                    url.hash = '';
+                    history.replaceState(null, '', url.toString());
+                }
+            } catch (e) {
+                // ignore
+            }
+        }
+
+        /**
          * 테스트 시작
          */
         function startTest() {
             currentIdx = 0;
             userAnswers.fill(null);
             isTransitioning = false;
+            clearResultUrl();
             introScreen.classList.add('hidden');
             resultScreen.classList.add('hidden');
+            resultScreen.classList.remove('flex');
             quizScreen.classList.remove('hidden');
             quizScreen.classList.add('flex');
 
@@ -1135,6 +1197,7 @@
          * 결과 화면 렌더링
          */
         function showResult() {
+            introScreen.classList.add('hidden');
             quizScreen.classList.add('hidden');
             quizScreen.classList.remove('flex');
             progressBadge.classList.add('hidden');
@@ -1142,6 +1205,9 @@
 
             resultScreen.classList.remove('hidden');
             resultScreen.classList.add('flex');
+
+            // 결과 응답을 URL(?r=...)에 기록해 새로고침·공유 시 동일한 결과를 복원
+            syncResultUrl();
 
             const { profile, mbti, bars } = calculatePersonality();
 
@@ -1201,7 +1267,9 @@
             const tci = document.getElementById('result-tci').textContent;
             const tagline = document.getElementById('result-tagline').textContent;
             const keywords = document.getElementById('result-keywords').textContent;
-            const shareText = `[한 입의 심리학 : 음식 취향 성격 테스트]\n나의 유형: ${title} (예상 MBTI: ${mbti})\nTCI 핵심 기질: ${tci}\n${tagline}\n${keywords}`;
+            const allAnswered = userAnswers.every(a => a !== null && a !== undefined);
+            const shareUrl = allAnswered ? buildResultUrl(encodeAnswers(userAnswers)) : window.location.href;
+            const shareText = `[한 입의 심리학 : 음식 취향 성격 테스트]\n나의 유형: ${title} (예상 MBTI: ${mbti})\nTCI 핵심 기질: ${tci}\n${tagline}\n${keywords}\n\n내 결과 페이지: ${shareUrl}`;
 
             const textArea = document.createElement('textarea');
             textArea.value = shareText;
@@ -1234,8 +1302,28 @@
          * 테스트 재시작
          */
         function restartTest() {
+            clearResultUrl();
             startTest();
         }
+
+        /**
+         * 페이지 로드/새로고침 시 URL에 유효한 결과 파라미터가 있으면
+         * 메인 화면을 건너뛰고 결과 화면(문항별 리포트 포함)을 즉시 복원
+         */
+        (function restoreResultFromUrl() {
+            const params = new URLSearchParams(window.location.search);
+            const code = params.get('r');
+            if (!code) return;
+            const restored = decodeAnswers(code);
+            if (!restored) {
+                // 유효하지 않은 파라미터는 정리하고 메인 화면 유지
+                clearResultUrl();
+                return;
+            }
+            userAnswers = restored;
+            currentIdx = questions.length - 1;
+            showResult();
+        })();
     </script>
 </body>
 </html>
